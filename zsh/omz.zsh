@@ -7,6 +7,12 @@
 ZSH_THEME="agnoster"
 DEFAULT_USER="$USER"
 
+# Docker Desktop links its completions into Homebrew's folder from inside
+# Docker.app, whose files macOS won't let you re-permission, so Oh My Zsh
+# warns about "insecure completion-dependent directories" on every new
+# terminal. Skip that check (fine on a Mac only you administer).
+ZSH_DISABLE_COMPFIX=true
+
 # Completions shipped by Homebrew packages. Must be on FPATH before
 # zsh-autocomplete loads.
 if [ -d "${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions" ]; then
