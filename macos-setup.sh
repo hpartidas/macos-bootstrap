@@ -460,6 +460,16 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
         echo "⚠️  ~/.zshrc does not load Oh My Zsh; skipping theme and plugin settings"
     fi
 
+    # Oh My Zsh's template sets ZSH_THEME="robbyrussell" and plugins=(git).
+    # The settings file overrides both, so mark those default lines to avoid
+    # confusion. Lines you changed yourself are left alone.
+    if grep -qxE 'ZSH_THEME="robbyrussell"|plugins=\(git\)' "$ZSHRC" 2>/dev/null; then
+        sed -e 's|^ZSH_THEME="robbyrussell"$|# ZSH_THEME is set in ~/.config/macos-bootstrap/omz.zsh|' \
+            -e 's|^plugins=(git)$|# plugins are set in ~/.config/macos-bootstrap/omz.zsh|' \
+            "$ZSHRC" > "$WORK_DIR/zshrc.defaults" && cat "$WORK_DIR/zshrc.defaults" > "$ZSHRC"
+        echo "   Pointed ~/.zshrc's default theme and plugin lines to the settings file"
+    fi
+
     # iTerm2: a profile that uses the Powerline font, set as the default.
     ITERM_PROFILES="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
     mkdir -p "$ITERM_PROFILES"
