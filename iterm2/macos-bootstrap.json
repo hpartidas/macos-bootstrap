@@ -1,0 +1,11 @@
+{
+  "Profiles": [
+    {
+      "Name": "macos-bootstrap",
+      "Guid": "macos-bootstrap-default",
+      "Normal Font": "MesloLGS-NF-Regular 13",
+      "Non Ascii Font": "MesloLGS-NF-Regular 13",
+      "Use Non-ASCII Font": false
+    }
+  ]
+}

@@ -10,6 +10,8 @@ One command to set up a new Mac for development, and the same command to keep it
 - Xcode Command Line Tools
 - [Homebrew](https://brew.sh)
 - zsh as the default shell, with [Oh My Zsh](https://ohmyz.sh)
+- Oh My Zsh's agnoster theme, with the MesloLGS NF Powerline font set as the iTerm2 font
+- Completions for git, gh, Homebrew, Docker, Docker Compose, Node and npm, plus [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting)
 
 **Command-line tools**
 - git
@@ -33,6 +35,10 @@ One command to set up a new Mac for development, and the same command to keep it
 
 Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); global npm packages are in `NPM_GLOBALS` at the top of [`macos-setup.sh`](macos-setup.sh). Edit either to change what gets installed.
 
+## zsh setup
+
+The theme and plugins live in [`zsh/omz.zsh`](zsh/omz.zsh), which the setup copies to `~/.config/macos-bootstrap/omz.zsh` and loads from `~/.zshrc` just before Oh My Zsh starts. Re-running the setup updates that file, so put personal changes in `~/.zshrc` after that line instead (for example, set `ZSH_THEME` again). iTerm2 gets a `macos-bootstrap` profile using the MesloLGS NF font, made the default profile.
+
 ## Quick start
 
 ```bash
@@ -45,7 +51,7 @@ This downloads the repo to a temporary folder and runs `macos-setup.sh`. On a br
 
 The setup is idempotent: run it as often as you like. Anything already installed is left alone, and only missing pieces are added. Every run fetches the latest version of this repo, so re-running is also how you pick up newly added tools.
 
-To also upgrade everything the script manages (Homebrew, the packages and apps in the Brewfile, global npm packages and Oh My Zsh):
+To also upgrade everything the script manages (Homebrew, the packages and apps in the Brewfile, global npm packages, Oh My Zsh and its plugins):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hpartidas/macos-bootstrap/main/bootstrap.sh | bash -s -- --upgrade
@@ -94,6 +100,7 @@ services_help    # List these commands
 
 - **My old `~/.zshrc` disappeared.** Installing Oh My Zsh replaces it with its own template and keeps yours as `~/.zshrc.pre-oh-my-zsh`. Copy anything you need back in.
 - **"Homebrew is not writable" / "Permission denied" on a lock file.** Another account on the Mac owns Homebrew (or brew was once run with `sudo`). The script stops and prints the `sudo chown` command that hands it to you.
+- **The prompt shows boxes or question marks.** Your terminal isn't using the Powerline font. In iTerm2, pick the `macos-bootstrap` profile; elsewhere, set the font to MesloLGS NF.
 - **An app fails to install because it already exists.** It was installed outside Homebrew. Either keep it (the script carries on) or delete it from Applications and re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.

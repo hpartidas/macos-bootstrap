@@ -21,6 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_SLUG="${MACOS_BOOTSTRAP_REPO:-hpartidas/macos-bootstrap}"
 REPO_REF="${MACOS_BOOTSTRAP_REF:-main}"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_REF}"
+CONFIG_DIR="$HOME/.config/macos-bootstrap"
 
 ME="$(id -un)"
 WORK_DIR="$(mktemp -d)"
@@ -148,6 +149,24 @@ run_brewfile() {
         brew bundle install --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
     else
         brew bundle install --no-upgrade --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+    fi
+}
+
+# Clone a git repo, or update it with --upgrade when it is already there.
+clone_or_update() {
+    local url="$1" dir="$2" name
+    name="$(basename "$dir")"
+    if [ -d "$dir/.git" ]; then
+        if [ "$UPGRADE" = true ]; then
+            echo "   Updating $name..."
+            git -C "$dir" pull --ff-only --quiet || echo "⚠️  Could not update $name, continuing..."
+        else
+            echo "✅ $name installed"
+        fi
+    else
+        echo "   Installing $name..."
+        mkdir -p "$(dirname "$dir")"
+        git clone --depth 1 --quiet "$url" "$dir" || echo "⚠️  Could not install $name, continuing..."
     fi
 }
 
@@ -339,6 +358,49 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
         fi
     fi
 
+    # -------------------------------------------------------------------------
+    # zsh theme, plugins, completions and font
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Configuring zsh (theme, plugins, completions)..."
+    ZSH_CUSTOM_DIR="${ZSH_CUSTOM:-$OMZ_DIR/custom}"
+    clone_or_update https://github.com/zsh-users/zsh-autosuggestions.git "$ZSH_CUSTOM_DIR/plugins/zsh-autosuggestions"
+    clone_or_update https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting"
+
+    mkdir -p "$CONFIG_DIR"
+    install_repo_file zsh/omz.zsh "$CONFIG_DIR/omz.zsh"
+
+    # Load our settings just before Oh My Zsh starts, so they take effect.
+    # shellcheck disable=SC2016  # written literally into .zshrc
+    OMZ_INCLUDE='[ -f "$HOME/.config/macos-bootstrap/omz.zsh" ] && source "$HOME/.config/macos-bootstrap/omz.zsh"'
+    ZSHRC="$HOME/.zshrc"
+    # shellcheck disable=SC2016  # matches the literal text: source $ZSH/oh-my-zsh.sh
+    OMZ_SOURCE_RE='^[[:space:]]*source[[:space:]]+"?\$ZSH/oh-my-zsh\.sh"?'
+    if grep -qxF "$OMZ_INCLUDE" "$ZSHRC" 2>/dev/null; then
+        echo "✅ ~/.zshrc loads the macos-bootstrap zsh settings"
+    elif grep -qE "$OMZ_SOURCE_RE" "$ZSHRC" 2>/dev/null; then
+        INC="$OMZ_INCLUDE" RE="$OMZ_SOURCE_RE" awk '
+            !done && $0 ~ ENVIRON["RE"] { print ENVIRON["INC"]; done = 1 }
+            { print }
+        ' "$ZSHRC" > "$WORK_DIR/zshrc.new" && cat "$WORK_DIR/zshrc.new" > "$ZSHRC"
+        echo "   Added the macos-bootstrap zsh settings to ~/.zshrc"
+    else
+        echo "⚠️  ~/.zshrc does not load Oh My Zsh; skipping theme and plugin settings"
+    fi
+
+    # iTerm2: a profile that uses the Powerline font, set as the default.
+    ITERM_PROFILES="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+    mkdir -p "$ITERM_PROFILES"
+    install_repo_file iterm2/macos-bootstrap.json "$ITERM_PROFILES/macos-bootstrap.json"
+    if command -v defaults &> /dev/null; then
+        if [ "$(defaults read com.googlecode.iterm2 "Default Bookmark Guid" 2>/dev/null)" = "macos-bootstrap-default" ]; then
+            echo "✅ iTerm2 uses the macos-bootstrap profile"
+        else
+            defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "macos-bootstrap-default"
+            echo "   Set iTerm2's default profile to macos-bootstrap (MesloLGS NF font)"
+        fi
+    fi
+
 fi  # End INSTALL_SOFTWARE
 
 # -----------------------------------------------------------------------------
@@ -383,7 +445,8 @@ echo ""
 if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "Managed software (see brew/Brewfile*):"
     echo "  • Xcode Command Line Tools, Homebrew"
-    echo "  • zsh as the default shell, Oh My Zsh"
+    echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
+    echo "    autosuggestions, syntax highlighting and completions"
     echo "  • CLI tools: git, gh, node"
     echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
@@ -393,5 +456,6 @@ fi
 echo "Next steps:"
 echo "  1. Restart your terminal to load new commands"
 echo "  2. Run 'claude' to start using Claude Code"
-echo "  3. To upgrade everything later, re-run with --upgrade"
+echo "  3. Open iTerm2 to get the agnoster prompt with the MesloLGS NF font"
+echo "  4. To upgrade everything later, re-run with --upgrade"
 echo ""
