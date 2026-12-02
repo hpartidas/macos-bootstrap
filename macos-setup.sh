@@ -90,8 +90,11 @@ fi
 # -----------------------------------------------------------------------------
 # Helpers
 # -----------------------------------------------------------------------------
+# Decided once at startup: later checks can run inside loops whose stdin is
+# redirected, where [ -t 0 ] would wrongly report no terminal.
+if [ -t 0 ]; then INTERACTIVE=true; else INTERACTIVE=false; fi
 is_interactive() {
-    [ -t 0 ]
+    [ "$INTERACTIVE" = true ]
 }
 
 # Append a line to a file only if that exact line is not already there.
