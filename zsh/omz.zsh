@@ -7,16 +7,10 @@
 ZSH_THEME="agnoster"
 DEFAULT_USER="$USER"
 
-# Completions and helpers for the tools the setup installs.
-# zsh-syntax-highlighting must stay last.
+# Plugins. zsh-syntax-highlighting must stay last.
 plugins=(
     git
-    gh
-    brew
-    docker
-    docker-compose
-    node
-    npm
+    zsh-autocomplete
     zsh-autosuggestions
     zsh-syntax-highlighting
 )
