@@ -411,7 +411,12 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     clone_or_update https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting"
 
     mkdir -p "$CONFIG_DIR"
+    OMZ_SETTINGS_BEFORE="$(cat "$CONFIG_DIR/omz.zsh" 2>/dev/null || true)"
     install_repo_file zsh/omz.zsh "$CONFIG_DIR/omz.zsh"
+    if [ "$OMZ_SETTINGS_BEFORE" != "$(cat "$CONFIG_DIR/omz.zsh")" ]; then
+        # Completion settings changed: drop zsh's cached completion list.
+        rm -f "$HOME"/.zcompdump*
+    fi
 
     # Load our settings just before Oh My Zsh starts, so they take effect.
     # shellcheck disable=SC2016  # written literally into .zshrc

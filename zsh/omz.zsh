@@ -7,14 +7,23 @@
 ZSH_THEME="agnoster"
 DEFAULT_USER="$USER"
 
-# Plugins. zsh-syntax-highlighting must stay last.
-plugins=(
-    git
-    zsh-autocomplete
-    zsh-syntax-highlighting
-)
-
-# Completions shipped by Homebrew packages; Oh My Zsh runs compinit afterwards.
+# Completions shipped by Homebrew packages. Must be on FPATH before
+# zsh-autocomplete loads.
 if [ -d "${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions" ]; then
     FPATH="${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions:${FPATH}"
 fi
+
+# zsh-autocomplete has to load before anything runs compinit. Oh My Zsh runs
+# compinit before it sources its plugins, so this one is sourced here
+# instead of being listed in plugins below.
+_mb_autocomplete="${ZSH_CUSTOM:-${ZSH:-$HOME/.oh-my-zsh}/custom}/plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh"
+if [ -f "$_mb_autocomplete" ]; then
+    source "$_mb_autocomplete"
+fi
+unset _mb_autocomplete
+
+# Plugins. zsh-syntax-highlighting must stay last.
+plugins=(
+    git
+    zsh-syntax-highlighting
+)
