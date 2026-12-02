@@ -18,6 +18,8 @@ One command to set up a new Mac for development, and the same command to keep it
 - [GitHub CLI](https://cli.github.com) (`gh`), plus a prompt to sign in
 - Node.js (with npm)
 - [Claude Code](https://claude.com/claude-code)
+- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) (`supabase`)
+- [Vercel CLI](https://vercel.com/docs/cli) (`vercel`)
 - [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`; `codex app` opens the Codex desktop app)
 
 **Apps**
@@ -39,7 +41,7 @@ One command to set up a new Mac for development, and the same command to keep it
 **Shell shortcuts** (`~/.dev-services.sh`)
 - `docker_start`, `docker_stop`, `docker_status`, `dev_upgrade`, `services_help`
 
-Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); global npm packages are in `NPM_GLOBALS` at the top of [`macos-setup.sh`](macos-setup.sh). Edit either to change what gets installed.
+Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); Claude Code and the Vercel CLI are global npm packages listed in `NPM_GLOBALS` at the top of [`macos-setup.sh`](macos-setup.sh). Edit either to change what gets installed.
 
 ## zsh setup
 

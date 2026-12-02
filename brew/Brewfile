@@ -2,10 +2,14 @@
 # Edit this list to suit you. A normal run installs anything missing;
 # a run with --upgrade also upgrades everything listed here.
 
+# Third-party taps
+tap "supabase/tap"
+
 # CLI tools
 brew "git"
 brew "gh"
 brew "node"
+brew "supabase/tap/supabase"   # Supabase CLI
 cask "codex"          # OpenAI Codex CLI (run `codex app` for the desktop app)
 
 # Applications

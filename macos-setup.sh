@@ -38,6 +38,13 @@ trap cleanup EXIT
 # npm packages installed globally. Edit to suit you.
 NPM_GLOBALS=(
     "@anthropic-ai/claude-code"
+    "vercel"
+)
+
+# Formulae from third-party taps in the Brewfile. Newer Homebrew ignores
+# untrusted taps, so these are trusted explicitly before brew bundle runs.
+TRUSTED_TAP_FORMULAE=(
+    "supabase/tap/supabase"
 )
 
 # -----------------------------------------------------------------------------
@@ -181,6 +188,19 @@ prepare_existing_apps() {
     done < <(sed -n 's/^[[:space:]]*cask[[:space:]]*"\([^"]*\)".*/\1/p' "$file")
 }
 
+# Tap and trust the third-party formulae listed in TRUSTED_TAP_FORMULAE.
+trust_tap_formulae() {
+    local formula tap
+    for formula in "${TRUSTED_TAP_FORMULAE[@]}"; do
+        tap="${formula%/*}"
+        brew tap "$tap" > /dev/null 2>&1 || echo "⚠️  Could not tap $tap, continuing..."
+        # 'brew trust' only exists on Homebrew versions that require it.
+        if brew help trust > /dev/null 2>&1; then
+            brew trust --formula "$formula" > /dev/null 2>&1 || echo "⚠️  Could not trust $formula, continuing..."
+        fi
+    done
+}
+
 run_brewfile() {
     local name="$1" file
     if ! file="$(brewfile_path "$name")"; then
@@ -188,6 +208,7 @@ run_brewfile() {
         return 0
     fi
     prepare_existing_apps "$file"
+    trust_tap_formulae
     echo "   Applying $name..."
     local args=(bundle install --file="$file")
     [ "$UPGRADE" = true ] || args+=(--no-upgrade)
@@ -498,7 +519,7 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • Xcode Command Line Tools, Homebrew"
     echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
     echo "    zsh-autocomplete and zsh-syntax-highlighting"
-    echo "  • CLI tools: git, gh, node, codex"
+    echo "  • CLI tools: git, gh, node, codex, supabase"
     echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo ""
