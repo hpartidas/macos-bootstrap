@@ -6,6 +6,7 @@
 brew "git"
 brew "gh"
 brew "node"
+cask "codex"          # OpenAI Codex CLI (run `codex app` for the desktop app)
 
 # Applications
 cask "iterm2"
@@ -18,6 +19,7 @@ cask "webstorm"
 cask "obsidian"
 cask "google-drive"
 cask "claude"
+cask "chatgpt"        # ChatGPT desktop app
 
 # Powerline font for the agnoster prompt (MesloLGS NF, set as the iTerm2 font)
 cask "font-meslo-for-powerlevel10k"

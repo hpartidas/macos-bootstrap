@@ -448,12 +448,15 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • Xcode Command Line Tools, Homebrew"
     echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
     echo "    zsh-autocomplete, zsh-autosuggestions and zsh-syntax-highlighting"
-    echo "  • CLI tools: git, gh, node"
-    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude"
+    echo "  • CLI tools: git, gh, node, codex"
+    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo ""
 fi
 
+echo "Manual download (no Homebrew package):"
+echo "  • Muse (Meta AI agent): https://ai.meta.com/muse/download/"
+echo ""
 echo "Next steps:"
 echo "  1. Restart your terminal to load new commands"
 echo "  2. Run 'claude' to start using Claude Code"

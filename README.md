@@ -18,6 +18,7 @@ One command to set up a new Mac for development, and the same command to keep it
 - [GitHub CLI](https://cli.github.com) (`gh`), plus a prompt to sign in
 - Node.js (with npm)
 - [Claude Code](https://claude.com/claude-code)
+- [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`; `codex app` opens the Codex desktop app)
 
 **Apps**
 - [iTerm2](https://iterm2.com)
@@ -30,6 +31,10 @@ One command to set up a new Mac for development, and the same command to keep it
 - [Obsidian](https://obsidian.md)
 - [Google Drive](https://www.google.com/drive/download/)
 - [Claude Desktop](https://claude.ai/download)
+- [ChatGPT](https://chatgpt.com/download)
+
+**Manual download** (no Homebrew package yet; the script reminds you at the end)
+- [Muse](https://ai.meta.com/muse/download/), Meta's AI agent
 
 **Shell shortcuts** (`~/.dev-services.sh`)
 - `docker_start`, `docker_stop`, `docker_status`, `dev_upgrade`, `services_help`
