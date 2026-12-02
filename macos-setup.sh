@@ -449,7 +449,7 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
     echo "    zsh-autocomplete, zsh-autosuggestions and zsh-syntax-highlighting"
     echo "  • CLI tools: git, gh, node"
-    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive"
+    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo ""
 fi

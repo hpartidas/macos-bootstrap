@@ -17,6 +17,7 @@ cask "pycharm"
 cask "webstorm"
 cask "obsidian"
 cask "google-drive"
+cask "claude"
 
 # Powerline font for the agnoster prompt (MesloLGS NF, set as the iTerm2 font)
 cask "font-meslo-for-powerlevel10k"

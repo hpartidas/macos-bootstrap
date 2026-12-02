@@ -29,6 +29,7 @@ One command to set up a new Mac for development, and the same command to keep it
 - [WebStorm](https://www.jetbrains.com/webstorm/)
 - [Obsidian](https://obsidian.md)
 - [Google Drive](https://www.google.com/drive/download/)
+- [Claude Desktop](https://claude.ai/download)
 
 **Shell shortcuts** (`~/.dev-services.sh`)
 - `docker_start`, `docker_stop`, `docker_status`, `dev_upgrade`, `services_help`
