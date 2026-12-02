@@ -22,6 +22,7 @@ REPO_SLUG="${MACOS_BOOTSTRAP_REPO:-hpartidas/macos-bootstrap}"
 REPO_REF="${MACOS_BOOTSTRAP_REF:-main}"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_REF}"
 CONFIG_DIR="$HOME/.config/macos-bootstrap"
+APP_DIR="${MACOS_BOOTSTRAP_APP_DIR:-/Applications}"
 
 ME="$(id -un)"
 WORK_DIR="$(mktemp -d)"
@@ -138,17 +139,65 @@ brewfile_path() {
     fi
 }
 
+# Print the .app bundles a cask installs (e.g. "Claude.app").
+cask_apps() {
+    brew info --cask "$1" 2>/dev/null | sed -n 's/^\(.*\.app\) (App)$/\1/p'
+}
+
+# An app installed by another account can't update itself for this one.
+# Hand it to the current user (root-owned apps are left alone: their
+# installers manage updates with admin rights).
+fix_app_owner() {
+    local path="$1" owner
+    # shellcheck disable=SC2012  # owner of one known path
+    owner="$(ls -ld "$path" | awk '{print $3}')"
+    if [ "$owner" = "$ME" ] || [ "$owner" = "root" ]; then
+        return 0
+    fi
+    if is_interactive && sudo chown -R "$ME" "$path"; then
+        echo "   Changed owner of $(basename "$path") from $owner to $ME so it can update itself"
+    else
+        echo "⚠️  $(basename "$path") belongs to $owner, so it may fail to update. Fix with:"
+        echo "     sudo chown -R $ME \"$path\""
+    fi
+}
+
+# Copy a Brewfile, leaving out casks whose app is already in /Applications
+# but was not installed by Homebrew. Installing those would fail with
+# "It seems there is already an App at ...", and such apps update themselves.
+filter_existing_apps() {
+    local src="$1" dest="$2" installed line cask app skip
+    installed=" $(brew list --cask -1 2>/dev/null | tr '\n' ' ') "
+    : > "$dest"
+    while IFS= read -r line || [ -n "$line" ]; do
+        skip=false
+        cask="$(printf '%s\n' "$line" | sed -n 's/^[[:space:]]*cask[[:space:]]*"\([^"]*\)".*/\1/p')"
+        if [ -n "$cask" ] && [[ "$installed" != *" $cask "* ]]; then
+            while IFS= read -r app; do
+                if [ -n "$app" ] && [ -e "$APP_DIR/$app" ]; then
+                    echo "✅ $app is already in $APP_DIR (installed outside Homebrew), skipping $cask"
+                    skip=true
+                    fix_app_owner "$APP_DIR/$app"
+                fi
+            done < <(cask_apps "$cask")
+        fi
+        [ "$skip" = true ] || printf '%s\n' "$line" >> "$dest"
+    done < "$src"
+}
+
 run_brewfile() {
-    local name="$1" file
+    local name="$1" file filtered
     if ! file="$(brewfile_path "$name")"; then
         echo "⚠️  Could not find $name, continuing..."
         return 0
     fi
+    filtered="$WORK_DIR/$name.filtered"
+    filter_existing_apps "$file" "$filtered"
     echo "   Applying $name..."
     if [ "$UPGRADE" = true ]; then
-        brew bundle install --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+        brew bundle install --file="$filtered" || echo "⚠️  Some items in $name failed, continuing..."
     else
-        brew bundle install --no-upgrade --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+        brew bundle install --no-upgrade --file="$filtered" || echo "⚠️  Some items in $name failed, continuing..."
     fi
 }
 

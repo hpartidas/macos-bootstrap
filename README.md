@@ -107,7 +107,7 @@ services_help    # List these commands
 - **My old `~/.zshrc` disappeared.** Installing Oh My Zsh replaces it with its own template and keeps yours as `~/.zshrc.pre-oh-my-zsh`. Copy anything you need back in.
 - **"Homebrew is not writable" / "Permission denied" on a lock file.** Another account on the Mac owns Homebrew (or brew was once run with `sudo`). The script stops and prints the `sudo chown` command that hands it to you.
 - **The prompt shows boxes or question marks.** Your terminal isn't using the Powerline font. In iTerm2, pick the `macos-bootstrap` profile; elsewhere, set the font to MesloLGS NF.
-- **An app fails to install because it already exists.** It was installed outside Homebrew. Either keep it (the script carries on) or delete it from Applications and re-run.
+- **An app was already installed without Homebrew.** The script skips it and leaves it to update itself. If another account on the Mac installed it, the script hands it to you (with `sudo chown`) so its updates don't fail. To have Homebrew manage it instead, delete it from Applications and re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.
 
