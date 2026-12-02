@@ -11,7 +11,7 @@ One command to set up a new Mac for development, and the same command to keep it
 - [Homebrew](https://brew.sh)
 - zsh as the default shell, with [Oh My Zsh](https://ohmyz.sh)
 - Oh My Zsh's agnoster theme, with the MesloLGS NF Powerline font set as the iTerm2 font
-- Oh My Zsh plugins: git, [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete), [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting), plus the tab completions that Homebrew packages ship
+- Oh My Zsh plugins: git, [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting), plus the tab completions that Homebrew packages ship
 
 **Command-line tools**
 - git

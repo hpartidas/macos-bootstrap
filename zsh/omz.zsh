@@ -11,7 +11,6 @@ DEFAULT_USER="$USER"
 plugins=(
     git
     zsh-autocomplete
-    zsh-autosuggestions
     zsh-syntax-highlighting
 )
 

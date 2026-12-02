@@ -408,7 +408,6 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "📦 Configuring zsh (theme, plugins, completions)..."
     ZSH_CUSTOM_DIR="${ZSH_CUSTOM:-$OMZ_DIR/custom}"
     clone_or_update https://github.com/marlonrichert/zsh-autocomplete.git "$ZSH_CUSTOM_DIR/plugins/zsh-autocomplete"
-    clone_or_update https://github.com/zsh-users/zsh-autosuggestions.git "$ZSH_CUSTOM_DIR/plugins/zsh-autosuggestions"
     clone_or_update https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting"
 
     mkdir -p "$CONFIG_DIR"
@@ -490,7 +489,7 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "Managed software (see brew/Brewfile*):"
     echo "  • Xcode Command Line Tools, Homebrew"
     echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
-    echo "    zsh-autocomplete, zsh-autosuggestions and zsh-syntax-highlighting"
+    echo "    zsh-autocomplete and zsh-syntax-highlighting"
     echo "  • CLI tools: git, gh, node, codex"
     echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
