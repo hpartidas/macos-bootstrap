@@ -385,7 +385,7 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • Xcode Command Line Tools, Homebrew"
     echo "  • zsh as the default shell, Oh My Zsh"
     echo "  • CLI tools: git, gh, node"
-    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm"
+    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo ""
 fi

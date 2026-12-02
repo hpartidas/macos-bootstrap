@@ -2,6 +2,37 @@
 
 One command to set up a new Mac for development, and the same command to keep it up to date.
 
+`bootstrap.sh` downloads this repo and runs `macos-setup.sh`, which installs Homebrew, the command-line tools and apps listed below, Claude Code, zsh with Oh My Zsh, and a few shell shortcuts. It is safe to run again at any time: it only adds what is missing, and with `--upgrade` it also updates everything it installed.
+
+## What it installs
+
+**System and shell**
+- Xcode Command Line Tools
+- [Homebrew](https://brew.sh)
+- zsh as the default shell, with [Oh My Zsh](https://ohmyz.sh)
+
+**Command-line tools**
+- git
+- [GitHub CLI](https://cli.github.com) (`gh`), plus a prompt to sign in
+- Node.js (with npm)
+- [Claude Code](https://claude.com/claude-code)
+
+**Apps**
+- [iTerm2](https://iterm2.com)
+- [Brave Browser](https://brave.com)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Sublime Text](https://www.sublimetext.com)
+- [Slack](https://slack.com)
+- [PyCharm](https://www.jetbrains.com/pycharm/)
+- [WebStorm](https://www.jetbrains.com/webstorm/)
+- [Obsidian](https://obsidian.md)
+- [Google Drive](https://www.google.com/drive/download/)
+
+**Shell shortcuts** (`~/.dev-services.sh`)
+- `docker_start`, `docker_stop`, `docker_status`, `dev_upgrade`, `services_help`
+
+Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); global npm packages are in `NPM_GLOBALS` at the top of [`macos-setup.sh`](macos-setup.sh). Edit either to change what gets installed.
+
 ## Quick start
 
 ```bash
@@ -37,20 +68,9 @@ Apps that update themselves (browsers, JetBrains IDEs, Docker Desktop and simila
 
 Flags combine, for example `--software --upgrade`.
 
-## What gets installed
+## Using a fork
 
-| Category | What | Where it's defined |
-|----------|------|--------------------|
-| System | Xcode Command Line Tools, Homebrew | `macos-setup.sh` |
-| Shell | zsh as the default shell, [Oh My Zsh](https://ohmyz.sh) | `macos-setup.sh` |
-| CLI tools | git, gh (GitHub CLI), node (with npm) | `brew/Brewfile` |
-| Apps | iTerm2, Brave Browser, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm | `brew/Brewfile` |
-| AI assistants | Claude Code | `NPM_GLOBALS` in `macos-setup.sh` |
-| Shell commands | `~/.dev-services.sh`, sourced from `~/.zshrc` (and `~/.bashrc` if present) | `dev-services.sh` |
-
-The script also offers to sign in to the GitHub CLI (`gh auth login`) when it isn't signed in yet.
-
-To change what gets installed, edit `brew/Brewfile` (one line per package or app) or `NPM_GLOBALS`. If you use a fork, point the bootstrap at it:
+To install from your own fork, point the bootstrap at it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<you>/macos-bootstrap/main/bootstrap.sh | MACOS_BOOTSTRAP_REPO=<you>/macos-bootstrap bash
@@ -73,6 +93,7 @@ services_help    # List these commands
 ## Troubleshooting
 
 - **My old `~/.zshrc` disappeared.** Installing Oh My Zsh replaces it with its own template and keeps yours as `~/.zshrc.pre-oh-my-zsh`. Copy anything you need back in.
+- **"Homebrew is not writable" / "Permission denied" on a lock file.** Another account on the Mac owns Homebrew (or brew was once run with `sudo`). The script stops and prints the `sudo chown` command that hands it to you.
 - **An app fails to install because it already exists.** It was installed outside Homebrew. Either keep it (the script carries on) or delete it from Applications and re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.
