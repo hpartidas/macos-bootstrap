@@ -1,0 +1,397 @@
+#!/bin/bash
+#
+# macOS Setup Script
+# Bootstraps a macOS machine with development tools and AI coding assistants.
+#
+# Safe to run any number of times: every step checks what is already there
+# and only changes what is missing. Run with --upgrade to also bring
+# everything it installed up to date.
+#
+# Usage:
+#   ./macos-setup.sh              # Full install
+#   ./macos-setup.sh --upgrade    # Full install, then upgrade everything
+#   ./macos-setup.sh --aliases    # Only update shell commands
+#   ./macos-setup.sh --software   # Only install/update software
+#   ./macos-setup.sh --help       # Show help
+#
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_SLUG="${MACOS_BOOTSTRAP_REPO:-hpartidas/macos-bootstrap}"
+REPO_REF="${MACOS_BOOTSTRAP_REF:-main}"
+RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_REF}"
+
+ME="$(id -un)"
+WORK_DIR="$(mktemp -d)"
+SUDO_KEEPALIVE_PID=""
+cleanup() {
+    rm -rf "$WORK_DIR"
+    if [ -n "$SUDO_KEEPALIVE_PID" ]; then
+        kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+
+# npm packages installed globally. Edit to suit you.
+NPM_GLOBALS=(
+    "@anthropic-ai/claude-code"
+)
+
+# -----------------------------------------------------------------------------
+# Arguments
+# -----------------------------------------------------------------------------
+INSTALL_SOFTWARE=false
+INSTALL_ALIASES=false
+UPGRADE=false
+
+usage() {
+    cat <<EOF
+macOS Setup Script
+
+Usage:
+  ./macos-setup.sh              Full install
+  ./macos-setup.sh --upgrade    Full install, then upgrade everything it manages
+  ./macos-setup.sh --aliases    Only update shell commands
+  ./macos-setup.sh --software   Only install/update software
+  ./macos-setup.sh --all        Same as no arguments
+  ./macos-setup.sh --help       Show this help
+
+Short flags: -u (upgrade), -a (aliases), -s (software), -h (help)
+
+Re-running is safe: anything already installed is left as it is,
+unless --upgrade is given.
+EOF
+}
+
+for arg in "$@"; do
+    case $arg in
+        --aliases|-a)  INSTALL_ALIASES=true ;;
+        --software|-s) INSTALL_SOFTWARE=true ;;
+        --upgrade|-u)  UPGRADE=true ;;
+        --all) INSTALL_SOFTWARE=true; INSTALL_ALIASES=true ;;
+        --help|-h) usage; exit 0 ;;
+        *)
+            echo "Unknown option: $arg"
+            echo "Use --help for usage information"
+            exit 1
+            ;;
+    esac
+done
+
+# No scope flag (or only --upgrade) means do everything.
+if [ "$INSTALL_SOFTWARE" = false ] && [ "$INSTALL_ALIASES" = false ]; then
+    INSTALL_SOFTWARE=true
+    INSTALL_ALIASES=true
+fi
+
+# -----------------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------------
+is_interactive() {
+    [ -t 0 ]
+}
+
+# Append a line to a file only if that exact line is not already there.
+ensure_line() {
+    local line="$1" file="$2"
+    touch "$file"
+    if ! grep -qxF "$line" "$file"; then
+        printf '\n%s\n' "$line" >> "$file"
+        echo "   Added to $file: $line"
+    fi
+}
+
+# Copy a repo file to a destination, or download it when running without a
+# local checkout. Only rewrites the destination when the content changed.
+install_repo_file() {
+    local rel="$1" dest="$2" tmp
+    tmp="$WORK_DIR/$(basename "$rel").new"
+    if [ -f "$SCRIPT_DIR/$rel" ]; then
+        cp "$SCRIPT_DIR/$rel" "$tmp"
+    elif ! curl -fsSL "$RAW_BASE/$rel" -o "$tmp"; then
+        echo "⚠️  Could not download $rel, continuing..."
+        return 0
+    fi
+    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
+        rm -f "$tmp"
+        echo "✅ $dest is up to date"
+    else
+        mv "$tmp" "$dest"
+        echo "   Updated $dest"
+    fi
+}
+
+# Get a Brewfile path, downloading it when there is no local checkout.
+brewfile_path() {
+    local name="$1" tmp
+    if [ -f "$SCRIPT_DIR/brew/$name" ]; then
+        echo "$SCRIPT_DIR/brew/$name"
+        return 0
+    fi
+    tmp="$WORK_DIR/$name"
+    if curl -fsSL "$RAW_BASE/brew/$name" -o "$tmp"; then
+        echo "$tmp"
+    else
+        return 1
+    fi
+}
+
+run_brewfile() {
+    local name="$1" file
+    if ! file="$(brewfile_path "$name")"; then
+        echo "⚠️  Could not find $name, continuing..."
+        return 0
+    fi
+    echo "   Applying $name..."
+    if [ "$UPGRADE" = true ]; then
+        brew bundle install --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+    else
+        brew bundle install --no-upgrade --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+    fi
+}
+
+# -----------------------------------------------------------------------------
+# Start
+# -----------------------------------------------------------------------------
+if [ "$UPGRADE" = true ]; then
+    echo "🚀 Setting up and upgrading macOS development environment..."
+else
+    echo "🚀 Setting up macOS development environment..."
+fi
+echo ""
+
+if [ "$INSTALL_SOFTWARE" = true ]; then
+
+    # Ask for sudo upfront (some cask installs need it) and keep it alive.
+    if is_interactive; then
+        echo "🔐 Some installations may require administrator privileges."
+        echo "   You may be prompted for your password."
+        echo ""
+        sudo -v
+        (while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done) 2>/dev/null &
+        SUDO_KEEPALIVE_PID=$!
+    fi
+
+    # -------------------------------------------------------------------------
+    # Xcode Command Line Tools
+    # -------------------------------------------------------------------------
+    echo "📦 Checking Xcode Command Line Tools..."
+    if ! xcode-select -p &> /dev/null; then
+        echo "   Installing Xcode Command Line Tools..."
+        xcode-select --install || true
+        echo ""
+        echo "⚠️  Please complete the Xcode installation dialog and re-run this script"
+        exit 1
+    fi
+    echo "✅ Xcode Command Line Tools installed"
+    if [ "$UPGRADE" = true ]; then
+        echo "ℹ️  Command Line Tools updates come from System Settings > General > Software Update"
+    fi
+
+    # -------------------------------------------------------------------------
+    # Homebrew
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Checking Homebrew..."
+    if ! command -v brew &> /dev/null; then
+        for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+            if [ -x "$candidate" ]; then
+                eval "$("$candidate" shellenv)"
+                break
+            fi
+        done
+    fi
+    if ! command -v brew &> /dev/null; then
+        echo "   Installing Homebrew..."
+        NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+            if [ -x "$candidate" ]; then
+                eval "$("$candidate" shellenv)"
+                break
+            fi
+        done
+    else
+        echo "✅ Homebrew installed"
+    fi
+
+    # Make sure login shells can find brew (Apple Silicon installs to /opt/homebrew).
+    BREW_BIN="$(command -v brew)"
+    if [ "$BREW_BIN" = "/opt/homebrew/bin/brew" ]; then
+        # shellcheck disable=SC2016  # written literally into .zprofile
+        ensure_line 'eval "$(/opt/homebrew/bin/brew shellenv)"' "$HOME/.zprofile"
+    fi
+
+    # Homebrew only works for the user who owns its folders. Catch a prefix
+    # owned by another account (or by root after a 'sudo brew') before every
+    # install fails with "Permission denied".
+    BREW_PREFIX="$(brew --prefix)"
+
+    for dir in "$BREW_PREFIX/var/homebrew/locks" "$BREW_PREFIX/Cellar" "$BREW_PREFIX/bin"; do
+        [ -e "$dir" ] || continue
+        BAD="$(find "$dir" -maxdepth 1 ! -user "$ME" -print -quit 2>/dev/null)"
+        if [ -n "$BAD" ] || [ ! -w "$dir" ]; then
+            # shellcheck disable=SC2012  # owner of one known path, works on macOS and Linux
+            OWNER="$(ls -ld "${BAD:-$dir}" | awk '{print $3}')"
+            echo ""
+            echo "❌ Homebrew at $BREW_PREFIX is not writable by $ME."
+            echo "   ${BAD:-$dir} is owned by '$OWNER'."
+            echo "   Homebrew must be owned by the user who runs it. This usually means another"
+            echo "   account on this Mac installed it, or brew was once run with sudo."
+            echo ""
+            echo "   If you are the only one who uses Homebrew here, take ownership and re-run:"
+            echo "     sudo chown -R $ME $BREW_PREFIX"
+            echo "   (This stops the other account from using brew. Its installed apps keep working.)"
+            exit 1
+        fi
+    done
+
+    if [ "$UPGRADE" = true ]; then
+        echo "   Updating Homebrew..."
+        brew update || echo "⚠️  brew update failed, continuing..."
+    fi
+
+    # -------------------------------------------------------------------------
+    # Homebrew packages and apps
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Installing CLI tools and applications..."
+    run_brewfile Brewfile
+    echo "ℹ️  Open Docker Desktop once from Applications to finish its setup"
+
+    # -------------------------------------------------------------------------
+    # Global npm packages
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Checking global npm packages..."
+    if command -v npm &> /dev/null; then
+        for pkg in "${NPM_GLOBALS[@]}"; do
+            if npm ls -g --depth=0 "$pkg" &> /dev/null; then
+                if [ "$UPGRADE" = true ]; then
+                    echo "   Upgrading $pkg..."
+                    npm install -g "$pkg@latest" || echo "⚠️  Failed to upgrade $pkg, continuing..."
+                else
+                    echo "✅ $pkg installed"
+                fi
+            else
+                echo "   Installing $pkg..."
+                npm install -g "$pkg" || echo "⚠️  Failed to install $pkg, continuing..."
+            fi
+        done
+    else
+        echo "⚠️  npm not found; skipping global npm packages (is node installed?)"
+    fi
+
+    # -------------------------------------------------------------------------
+    # GitHub CLI authentication
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Checking GitHub CLI authentication..."
+    if ! command -v gh &> /dev/null; then
+        echo "⚠️  gh not found; skipping authentication"
+    elif gh auth status &> /dev/null; then
+        echo "✅ GitHub CLI authenticated"
+    elif is_interactive; then
+        echo "   Please authenticate with GitHub:"
+        gh auth login || echo "⚠️  GitHub authentication skipped, run 'gh auth login' later"
+    else
+        echo "ℹ️  Run 'gh auth login' later to authenticate the GitHub CLI"
+    fi
+
+    # -------------------------------------------------------------------------
+    # zsh as the default shell
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Checking default shell..."
+    CURRENT_SHELL="$(dscl . -read "/Users/$ME" UserShell 2>/dev/null | awk '{print $2}')"
+    if [ "$CURRENT_SHELL" = "/bin/zsh" ]; then
+        echo "✅ zsh is the default shell"
+    elif is_interactive; then
+        echo "   Changing default shell from ${CURRENT_SHELL:-unknown} to /bin/zsh..."
+        sudo chsh -s /bin/zsh "$ME" || echo "⚠️  Could not change the shell; run 'chsh -s /bin/zsh' later"
+    else
+        echo "ℹ️  Default shell is ${CURRENT_SHELL:-unknown}; run 'chsh -s /bin/zsh' to switch to zsh"
+    fi
+
+    # -------------------------------------------------------------------------
+    # Oh My Zsh
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Checking Oh My Zsh..."
+    OMZ_DIR="${ZSH:-$HOME/.oh-my-zsh}"
+    if [ -f "$OMZ_DIR/oh-my-zsh.sh" ]; then
+        if [ "$UPGRADE" = true ]; then
+            echo "   Upgrading Oh My Zsh..."
+            ZSH="$OMZ_DIR" zsh -f "$OMZ_DIR/tools/upgrade.sh" || echo "⚠️  Oh My Zsh upgrade failed, continuing..."
+        else
+            echo "✅ Oh My Zsh installed"
+        fi
+    else
+        echo "   Installing Oh My Zsh..."
+        if [ -f "$HOME/.zshrc" ]; then
+            echo "   Your current ~/.zshrc will be saved as ~/.zshrc.pre-oh-my-zsh"
+        fi
+        # --unattended: no prompts, no shell change, don't start a new zsh.
+        if curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh -o "$WORK_DIR/omz-install.sh"; then
+            ZSH="$OMZ_DIR" sh "$WORK_DIR/omz-install.sh" --unattended || echo "⚠️  Oh My Zsh install failed, continuing..."
+        else
+            echo "⚠️  Could not download the Oh My Zsh installer, continuing..."
+        fi
+    fi
+
+fi  # End INSTALL_SOFTWARE
+
+# -----------------------------------------------------------------------------
+# Shell commands
+# -----------------------------------------------------------------------------
+if [ "$INSTALL_ALIASES" = true ]; then
+    echo ""
+    echo "📦 Installing shell commands..."
+
+    DEV_SERVICES_DEST="$HOME/.dev-services.sh"
+    install_repo_file dev-services.sh "$DEV_SERVICES_DEST"
+
+    # macOS uses zsh by default; also wire up bash if the user has a .bashrc.
+    if [ -f "$DEV_SERVICES_DEST" ]; then
+        # shellcheck disable=SC2016  # written literally into the rc file
+        SOURCE_LINE='[ -f "$HOME/.dev-services.sh" ] && source "$HOME/.dev-services.sh"'
+        SHELL_CONFIGS=("$HOME/.zshrc")
+        if [ -f "$HOME/.bashrc" ]; then
+            SHELL_CONFIGS+=("$HOME/.bashrc")
+        fi
+        for rc in "${SHELL_CONFIGS[@]}"; do
+            if grep -q 'source.*\.dev-services\.sh' "$rc" 2>/dev/null; then
+                echo "✅ $rc already sources dev-services.sh"
+            else
+                ensure_line "$SOURCE_LINE" "$rc"
+            fi
+        done
+    fi
+
+    echo "✅ Shell commands installed (run 'services_help' for commands)"
+fi
+
+# -----------------------------------------------------------------------------
+# Summary
+# -----------------------------------------------------------------------------
+echo ""
+echo "=============================================="
+echo "✨ Setup complete!"
+echo "=============================================="
+echo ""
+
+if [ "$INSTALL_SOFTWARE" = true ]; then
+    echo "Managed software (see brew/Brewfile*):"
+    echo "  • Xcode Command Line Tools, Homebrew"
+    echo "  • zsh as the default shell, Oh My Zsh"
+    echo "  • CLI tools: git, gh, node"
+    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm"
+    echo "  • npm globals: ${NPM_GLOBALS[*]}"
+    echo ""
+fi
+
+echo "Next steps:"
+echo "  1. Restart your terminal to load new commands"
+echo "  2. Run 'claude' to start using Claude Code"
+echo "  3. To upgrade everything later, re-run with --upgrade"
+echo ""

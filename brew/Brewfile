@@ -1,0 +1,17 @@
+# Everything Homebrew installs on every Mac.
+# Edit this list to suit you. A normal run installs anything missing;
+# a run with --upgrade also upgrades everything listed here.
+
+# CLI tools
+brew "git"
+brew "gh"
+brew "node"
+
+# Applications
+cask "iterm2"
+cask "brave-browser"
+cask "docker-desktop"
+cask "sublime-text"
+cask "slack"
+cask "pycharm"
+cask "webstorm"
