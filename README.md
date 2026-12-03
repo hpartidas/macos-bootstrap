@@ -13,6 +13,7 @@ One command to set up a new Mac for development, and the same command to keep it
 - Oh My Zsh's agnoster theme, with the MesloLGS NF Powerline font set as the iTerm2 font
 - Oh My Zsh plugins: git, [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting), plus the tab completions that Homebrew packages ship
 - Terminal language (`LANG`): the setup asks, defaulting to English (`en_US`)
+- Optional Touch ID for `sudo` in iTerm2 and other terminals: the setup asks (macOS 14 or later)
 
 **Command-line tools**
 - git
@@ -52,6 +53,10 @@ The theme and plugins live in [`zsh/omz.zsh`](zsh/omz.zsh), which the setup copi
 
 The setup asks which language terminal programs should use and defaults to English (`en_US`). Without this, the terminal follows your Mac's region, so on a Mac set to Mexico Homebrew's git prints Spanish. Your choice is saved in `~/.config/macos-bootstrap/locale.zsh` and loaded from `~/.zshrc`. Later runs show it as the default, so pressing Enter keeps it. To set it without the question, pass `--locale=es_MX` (or set `MACOS_BOOTSTRAP_LOCALE`). Run `locale -a` to list the locales your Mac supports.
 
+### Touch ID for sudo
+
+The setup asks whether `sudo` should accept Touch ID, so admin commands take a fingerprint instead of your password (the password still works as a fallback). Answering yes adds `pam_tid.so` to `/etc/pam.d/sudo_local`, the file macOS 14 and later keep across system updates. It also turns off iTerm2's "Allow sessions to survive logging out and back in" setting, which stops the Touch ID prompt from appearing; quit and reopen iTerm2 afterwards. If you answer no, later runs don't ask again. Pass `--touch-id` to turn it on later, or `--no-touch-id` to skip the question. To undo it, delete `/etc/pam.d/sudo_local` (or remove its `pam_tid.so` line) with `sudo`.
+
 ## Quick start
 
 ```bash
@@ -83,6 +88,8 @@ Apps that update themselves (browsers, JetBrains IDEs, Docker Desktop and simila
 | `--software` | `-s` | Only install or upgrade software |
 | `--aliases` | `-a` | Only install or update shell commands |
 | `--all` | | Same as no flags |
+| `--touch-id` | | Use Touch ID for `sudo` without asking |
+| `--no-touch-id` | | Don't ask about Touch ID |
 | `--locale=LOCALE` | | Set the terminal language without asking, e.g. `es_MX` (default `en_US`) |
 | `--help` | `-h` | Show usage |
 
@@ -119,6 +126,7 @@ services_help    # List these commands
 - **An app was already installed without Homebrew.** Homebrew adopts it, so later `--upgrade` runs manage it. If another account installed it, the script first makes you the owner (`sudo chown`). If adoption fails (usually an older version of the app), update the app or delete it from Applications, then re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
 - **Terminal output is in another language.** Re-run the setup and answer `en_US` at the terminal language question, or edit `~/.config/macos-bootstrap/locale.zsh`, then open a new terminal.
+- **Touch ID doesn't prompt for `sudo` in iTerm2.** Quit iTerm2 completely and reopen it. If you use tmux, Touch ID also needs [pam_reattach](https://github.com/fabianishere/pam_reattach).
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.
 
 ## License

@@ -14,6 +14,7 @@
 #   ./macos-setup.sh --software   # Only install/update software
 #   ./macos-setup.sh --help       # Show help
 #   ./macos-setup.sh --locale=es_MX   # Set the terminal language without asking
+#   ./macos-setup.sh --touch-id       # Use Touch ID for sudo without asking
 #
 
 set -euo pipefail
@@ -57,6 +58,8 @@ UPGRADE=false
 # Terminal language (LANG). Empty means ask, or keep the saved choice.
 LOCALE_CHOICE="${MACOS_BOOTSTRAP_LOCALE:-}"
 DEFAULT_LOCALE="en_US.UTF-8"
+# Touch ID for sudo: "yes", "no", or empty to ask.
+TOUCH_ID_CHOICE="${MACOS_BOOTSTRAP_TOUCH_ID:-}"
 
 usage() {
     cat <<EOF
@@ -72,6 +75,8 @@ Usage:
 
   --locale=LOCALE   Terminal language, e.g. en_US or es_MX (default en_US).
                     Without it you are asked, and Enter keeps the current one.
+  --touch-id        Use Touch ID for sudo (and set iTerm2 up for it) without asking.
+  --no-touch-id     Don't ask about Touch ID.
 
 Short flags: -u (upgrade), -a (aliases), -s (software), -h (help)
 
@@ -87,6 +92,8 @@ for arg in "$@"; do
         --upgrade|-u)  UPGRADE=true ;;
         --all) INSTALL_SOFTWARE=true; INSTALL_ALIASES=true ;;
         --locale=*) LOCALE_CHOICE="${arg#--locale=}" ;;
+        --touch-id) TOUCH_ID_CHOICE=yes ;;
+        --no-touch-id) TOUCH_ID_CHOICE=no ;;
         --help|-h) usage; exit 0 ;;
         *)
             echo "Unknown option: $arg"
@@ -547,6 +554,65 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
         fi
     fi
 
+    # Touch ID for sudo, so admin commands in the terminal take a fingerprint
+    # instead of a password. macOS 14+ reads /etc/pam.d/sudo_local, which
+    # system updates leave alone. iTerm2 must not run sessions through its
+    # background daemon, or Touch ID can't show its prompt.
+    echo ""
+    echo "📦 Checking Touch ID for sudo..."
+    PAM_DIR="${MACOS_BOOTSTRAP_PAM_DIR:-/etc/pam.d}"
+    SUDO_LOCAL="$PAM_DIR/sudo_local"
+    TOUCH_ID_DECLINED="$CONFIG_DIR/touch-id-declined"
+    TOUCH_ID_LINE="auth       sufficient     pam_tid.so"
+    TOUCH_ID_ON=false
+    if grep -qE '^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so' "$SUDO_LOCAL" 2>/dev/null; then
+        echo "✅ sudo accepts Touch ID"
+        TOUCH_ID_ON=true
+    elif [ ! -f "$SUDO_LOCAL" ] && [ ! -f "$PAM_DIR/sudo_local.template" ]; then
+        echo "ℹ️  Touch ID for sudo needs macOS 14 (Sonoma) or later; skipping"
+    else
+        if [ -z "$TOUCH_ID_CHOICE" ]; then
+            if [ -f "$TOUCH_ID_DECLINED" ]; then
+                echo "ℹ️  Touch ID for sudo is off (you chose that earlier; re-run with --touch-id to turn it on)"
+                TOUCH_ID_CHOICE=no
+            elif is_interactive; then
+                read -r -p "   Use Touch ID for sudo in iTerm2 and other terminals? [y/N]: " answer || answer=""
+                case "$answer" in
+                    [Yy]*) TOUCH_ID_CHOICE=yes ;;
+                    *) TOUCH_ID_CHOICE=no; mkdir -p "$CONFIG_DIR"; touch "$TOUCH_ID_DECLINED"
+                       echo "   Skipped. Re-run with --touch-id to turn it on later." ;;
+                esac
+            else
+                echo "ℹ️  Re-run with --touch-id to use Touch ID for sudo"
+                TOUCH_ID_CHOICE=no
+            fi
+        fi
+        if [ "$TOUCH_ID_CHOICE" = yes ]; then
+            if is_interactive || sudo -n true 2>/dev/null; then
+                { cat "$SUDO_LOCAL" 2>/dev/null || printf '# sudo_local: local config file which survives system update and is included for sudo\n'
+                  echo "$TOUCH_ID_LINE"; } > "$WORK_DIR/sudo_local"
+                if sudo install -m 444 "$WORK_DIR/sudo_local" "$SUDO_LOCAL"; then
+                    rm -f "$TOUCH_ID_DECLINED"
+                    echo "   sudo now accepts Touch ID (it falls back to your password)"
+                    TOUCH_ID_ON=true
+                else
+                    echo "⚠️  Could not write $SUDO_LOCAL, continuing..."
+                fi
+            else
+                echo "⚠️  Turning on Touch ID for sudo needs your password; run the setup in a terminal"
+            fi
+        fi
+    fi
+    if [ "$TOUCH_ID_ON" = true ] && command -v defaults &> /dev/null; then
+        if [ "$(defaults read com.googlecode.iterm2 BootstrapDaemon 2>/dev/null)" = "0" ]; then
+            echo "✅ iTerm2 is set up for Touch ID"
+        else
+            defaults write com.googlecode.iterm2 BootstrapDaemon -bool false
+            echo "   Turned off iTerm2's \"Allow sessions to survive logging out and back in\" so Touch ID works"
+            echo "   Quit and reopen iTerm2 for this to take effect"
+        fi
+    fi
+
 fi  # End INSTALL_SOFTWARE
 
 # -----------------------------------------------------------------------------
@@ -597,6 +663,11 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo "  • Terminal language: ${NEW_LOCALE:-$DEFAULT_LOCALE} (change it by re-running, or with --locale=)"
+    if [ "${TOUCH_ID_ON:-false}" = true ]; then
+        echo "  • Touch ID for sudo: on"
+    else
+        echo "  • Touch ID for sudo: off (turn it on with --touch-id)"
+    fi
     echo ""
 fi
 
