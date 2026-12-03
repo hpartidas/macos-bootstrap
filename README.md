@@ -12,6 +12,7 @@ One command to set up a new Mac for development, and the same command to keep it
 - zsh as the default shell, with [Oh My Zsh](https://ohmyz.sh)
 - Oh My Zsh's agnoster theme, with the MesloLGS NF Powerline font set as the iTerm2 font
 - Oh My Zsh plugins: git, [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting), plus the tab completions that Homebrew packages ship
+- Terminal language (`LANG`): the setup asks, defaulting to English (`en_US`)
 
 **Command-line tools**
 - git
@@ -47,6 +48,10 @@ Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); Claud
 
 The theme and plugins live in [`zsh/omz.zsh`](zsh/omz.zsh), which the setup copies to `~/.config/macos-bootstrap/omz.zsh` and loads from `~/.zshrc` just before Oh My Zsh starts. Re-running the setup updates that file, so put personal changes in `~/.zshrc` after that line instead (for example, set `ZSH_THEME` again). iTerm2 gets a `macos-bootstrap` profile using the MesloLGS NF font, made the default profile.
 
+### Terminal language
+
+The setup asks which language terminal programs should use and defaults to English (`en_US`). Without this, the terminal follows your Mac's region, so on a Mac set to Mexico Homebrew's git prints Spanish. Your choice is saved in `~/.config/macos-bootstrap/locale.zsh` and loaded from `~/.zshrc`. Later runs show it as the default, so pressing Enter keeps it. To set it without the question, pass `--locale=es_MX` (or set `MACOS_BOOTSTRAP_LOCALE`). Run `locale -a` to list the locales your Mac supports.
+
 ## Quick start
 
 ```bash
@@ -78,6 +83,7 @@ Apps that update themselves (browsers, JetBrains IDEs, Docker Desktop and simila
 | `--software` | `-s` | Only install or upgrade software |
 | `--aliases` | `-a` | Only install or update shell commands |
 | `--all` | | Same as no flags |
+| `--locale=LOCALE` | | Set the terminal language without asking, e.g. `es_MX` (default `en_US`) |
 | `--help` | `-h` | Show usage |
 
 Flags combine, for example `--software --upgrade`.
@@ -112,6 +118,7 @@ services_help    # List these commands
 - **The prompt shows boxes or question marks.** Your terminal isn't using the Powerline font. In iTerm2, pick the `macos-bootstrap` profile; elsewhere, set the font to MesloLGS NF.
 - **An app was already installed without Homebrew.** Homebrew adopts it, so later `--upgrade` runs manage it. If another account installed it, the script first makes you the owner (`sudo chown`). If adoption fails (usually an older version of the app), update the app or delete it from Applications, then re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
+- **Terminal output is in another language.** Re-run the setup and answer `en_US` at the terminal language question, or edit `~/.config/macos-bootstrap/locale.zsh`, then open a new terminal.
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.
 
 ## License

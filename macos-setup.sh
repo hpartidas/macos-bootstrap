@@ -13,6 +13,7 @@
 #   ./macos-setup.sh --aliases    # Only update shell commands
 #   ./macos-setup.sh --software   # Only install/update software
 #   ./macos-setup.sh --help       # Show help
+#   ./macos-setup.sh --locale=es_MX   # Set the terminal language without asking
 #
 
 set -euo pipefail
@@ -53,6 +54,9 @@ TRUSTED_TAP_FORMULAE=(
 INSTALL_SOFTWARE=false
 INSTALL_ALIASES=false
 UPGRADE=false
+# Terminal language (LANG). Empty means ask, or keep the saved choice.
+LOCALE_CHOICE="${MACOS_BOOTSTRAP_LOCALE:-}"
+DEFAULT_LOCALE="en_US.UTF-8"
 
 usage() {
     cat <<EOF
@@ -65,6 +69,9 @@ Usage:
   ./macos-setup.sh --software   Only install/update software
   ./macos-setup.sh --all        Same as no arguments
   ./macos-setup.sh --help       Show this help
+
+  --locale=LOCALE   Terminal language, e.g. en_US or es_MX (default en_US).
+                    Without it you are asked, and Enter keeps the current one.
 
 Short flags: -u (upgrade), -a (aliases), -s (software), -h (help)
 
@@ -79,6 +86,7 @@ for arg in "$@"; do
         --software|-s) INSTALL_SOFTWARE=true ;;
         --upgrade|-u)  UPGRADE=true ;;
         --all) INSTALL_SOFTWARE=true; INSTALL_ALIASES=true ;;
+        --locale=*) LOCALE_CHOICE="${arg#--locale=}" ;;
         --help|-h) usage; exit 0 ;;
         *)
             echo "Unknown option: $arg"
@@ -132,6 +140,22 @@ install_repo_file() {
         mv "$tmp" "$dest"
         echo "   Updated $dest"
     fi
+}
+
+# Turn "es_MX" or "es_MX.utf8" into "es_MX.UTF-8". Prints nothing when the
+# value doesn't look like a locale.
+normalize_locale() {
+    local value="${1%%.*}"
+    if [[ "$value" =~ ^[A-Za-z]{2,3}(_[A-Za-z]{2})?$ ]]; then
+        echo "${value}.UTF-8"
+    fi
+}
+
+# True when the system knows the locale (or can't tell us).
+locale_available() {
+    command -v locale &> /dev/null || return 0
+    locale -a 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed 's/utf-8$/utf8/' \
+        | grep -qxF "$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed 's/utf-8$/utf8/')"
 }
 
 # Get a Brewfile path, downloading it when there is no local checkout.
@@ -470,6 +494,46 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
         echo "   Pointed ~/.zshrc's default theme and plugin lines to the settings file"
     fi
 
+    # Terminal language. iTerm2 and Terminal take it from the Mac's region,
+    # and Homebrew's git (unlike Apple's) follows it, so pin it explicitly.
+    echo ""
+    echo "📦 Setting the terminal language..."
+    LOCALE_FILE="$CONFIG_DIR/locale.zsh"
+    SAVED_LOCALE="$(sed -n 's/^export LANG="\(.*\)"$/\1/p' "$LOCALE_FILE" 2>/dev/null || true)"
+    CURRENT_LOCALE="${SAVED_LOCALE:-$DEFAULT_LOCALE}"
+    NEW_LOCALE=""
+    if [ -n "$LOCALE_CHOICE" ]; then
+        NEW_LOCALE="$(normalize_locale "$LOCALE_CHOICE")"
+        if [ -z "$NEW_LOCALE" ] || ! locale_available "$NEW_LOCALE"; then
+            echo "⚠️  Unknown locale '$LOCALE_CHOICE'; keeping $CURRENT_LOCALE"
+            NEW_LOCALE=""
+        fi
+    elif is_interactive; then
+        echo "   Examples: en_US (English), es_MX (Spanish, Mexico), pt_BR, fr_FR"
+        while [ -z "$NEW_LOCALE" ]; do
+            read -r -p "   Terminal language [${CURRENT_LOCALE%.UTF-8}]: " answer || answer=""
+            if [ -z "$answer" ]; then
+                NEW_LOCALE="$CURRENT_LOCALE"
+            else
+                NEW_LOCALE="$(normalize_locale "$answer")"
+                if [ -z "$NEW_LOCALE" ] || ! locale_available "$NEW_LOCALE"; then
+                    echo "   '$answer' isn't a locale this Mac knows. Run 'locale -a' to list them."
+                    NEW_LOCALE=""
+                fi
+            fi
+        done
+    fi
+    NEW_LOCALE="${NEW_LOCALE:-$CURRENT_LOCALE}"
+    if [ "$NEW_LOCALE" = "$SAVED_LOCALE" ]; then
+        echo "✅ Terminal language is $NEW_LOCALE"
+    else
+        printf '# Written by macos-bootstrap. Re-run the setup (or edit this) to change it.\nexport LANG="%s"\n' \
+            "$NEW_LOCALE" > "$LOCALE_FILE"
+        echo "   Set the terminal language to $NEW_LOCALE"
+    fi
+    # shellcheck disable=SC2016  # written literally into .zshrc
+    ensure_line '[ -f "$HOME/.config/macos-bootstrap/locale.zsh" ] && source "$HOME/.config/macos-bootstrap/locale.zsh"' "$ZSHRC"
+
     # iTerm2: a profile that uses the Powerline font, set as the default.
     ITERM_PROFILES="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
     mkdir -p "$ITERM_PROFILES"
@@ -532,6 +596,7 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "  • CLI tools: git, gh, node, codex, supabase"
     echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
+    echo "  • Terminal language: ${NEW_LOCALE:-$DEFAULT_LOCALE} (change it by re-running, or with --locale=)"
     echo ""
 fi
 
