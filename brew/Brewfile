@@ -2,10 +2,15 @@
 # Edit this list to suit you. A normal run installs anything missing;
 # a run with --upgrade also upgrades everything listed here.
 
+# Third-party taps
+tap "supabase/tap"
+
 # CLI tools
 brew "git"
 brew "gh"
 brew "node"
+brew "supabase/tap/supabase"   # Supabase CLI
+cask "codex"          # OpenAI Codex CLI (run `codex app` for the desktop app)
 
 # Applications
 cask "iterm2"
@@ -15,3 +20,10 @@ cask "sublime-text"
 cask "slack"
 cask "pycharm"
 cask "webstorm"
+cask "obsidian"
+cask "google-drive"
+cask "claude"
+cask "chatgpt"        # ChatGPT desktop app
+
+# Powerline font for the agnoster prompt (MesloLGS NF, set as the iTerm2 font)
+cask "font-meslo-for-powerlevel10k"

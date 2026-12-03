@@ -21,6 +21,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_SLUG="${MACOS_BOOTSTRAP_REPO:-hpartidas/macos-bootstrap}"
 REPO_REF="${MACOS_BOOTSTRAP_REF:-main}"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_REF}"
+CONFIG_DIR="$HOME/.config/macos-bootstrap"
+APP_DIR="${MACOS_BOOTSTRAP_APP_DIR:-/Applications}"
 
 ME="$(id -un)"
 WORK_DIR="$(mktemp -d)"
@@ -36,6 +38,13 @@ trap cleanup EXIT
 # npm packages installed globally. Edit to suit you.
 NPM_GLOBALS=(
     "@anthropic-ai/claude-code"
+    "vercel"
+)
+
+# Formulae from third-party taps in the Brewfile. Newer Homebrew ignores
+# untrusted taps, so these are trusted explicitly before brew bundle runs.
+TRUSTED_TAP_FORMULAE=(
+    "supabase/tap/supabase"
 )
 
 # -----------------------------------------------------------------------------
@@ -88,8 +97,11 @@ fi
 # -----------------------------------------------------------------------------
 # Helpers
 # -----------------------------------------------------------------------------
+# Decided once at startup: later checks can run inside loops whose stdin is
+# redirected, where [ -t 0 ] would wrongly report no terminal.
+if [ -t 0 ]; then INTERACTIVE=true; else INTERACTIVE=false; fi
 is_interactive() {
-    [ -t 0 ]
+    [ "$INTERACTIVE" = true ]
 }
 
 # Append a line to a file only if that exact line is not already there.
@@ -137,17 +149,91 @@ brewfile_path() {
     fi
 }
 
+# Print the .app bundles a cask installs (e.g. "Obsidian.app").
+cask_apps() {
+    brew info --cask --json=v2 "$1" 2>/dev/null | tr -d '\n' |
+        grep -o '"app": *\[[^]]*\]' | grep -o '"[^"]*\.app"' | tr -d '"'
+}
+
+# An app installed by another account can't update itself for this one, and
+# Homebrew can't adopt it cleanly. Hand it to the current user first
+# (root-owned apps are left alone: their installers update with admin rights).
+fix_app_owner() {
+    local path="$1" owner
+    # shellcheck disable=SC2012  # owner of one known path
+    owner="$(ls -ld "$path" | awk '{print $3}')"
+    if [ "$owner" = "$ME" ] || [ "$owner" = "root" ]; then
+        return 0
+    fi
+    if is_interactive && sudo chown -R "$ME" "$path"; then
+        echo "   Changed owner of $(basename "$path") from $owner to $ME so it can update"
+    else
+        echo "⚠️  $(basename "$path") belongs to $owner, so it may fail to update. Fix with:"
+        echo "     sudo chown -R $ME \"$path\""
+    fi
+}
+
+# For casks not yet managed by Homebrew whose app already exists (installed
+# by hand), fix the app's owner. Homebrew then adopts the existing app.
+prepare_existing_apps() {
+    local file="$1" installed cask app
+    installed=" $(brew list --cask -1 2>/dev/null | tr '\n' ' ') "
+    while IFS= read -r cask; do
+        [[ "$installed" == *" $cask "* ]] && continue
+        while IFS= read -r app; do
+            if [ -n "$app" ] && [ -e "$APP_DIR/$app" ]; then
+                fix_app_owner "$APP_DIR/$app"
+            fi
+        done < <(cask_apps "$cask")
+    done < <(sed -n 's/^[[:space:]]*cask[[:space:]]*"\([^"]*\)".*/\1/p' "$file")
+}
+
+# Tap and trust the third-party formulae listed in TRUSTED_TAP_FORMULAE.
+trust_tap_formulae() {
+    local formula tap
+    for formula in "${TRUSTED_TAP_FORMULAE[@]}"; do
+        tap="${formula%/*}"
+        brew tap "$tap" > /dev/null 2>&1 || echo "⚠️  Could not tap $tap, continuing..."
+        # 'brew trust' only exists on Homebrew versions that require it.
+        if brew help trust > /dev/null 2>&1; then
+            brew trust --formula "$formula" > /dev/null 2>&1 || echo "⚠️  Could not trust $formula, continuing..."
+        fi
+    done
+}
+
 run_brewfile() {
     local name="$1" file
     if ! file="$(brewfile_path "$name")"; then
         echo "⚠️  Could not find $name, continuing..."
         return 0
     fi
+    prepare_existing_apps "$file"
+    trust_tap_formulae
     echo "   Applying $name..."
-    if [ "$UPGRADE" = true ]; then
-        brew bundle install --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+    local args=(bundle install --file="$file")
+    [ "$UPGRADE" = true ] || args+=(--no-upgrade)
+    if ! brew "${args[@]}"; then
+        echo "⚠️  Some items in $name failed, continuing..."
+        echo "   If an app was installed by hand and Homebrew couldn't adopt it (often an"
+        echo "   older version), update it or delete it from $APP_DIR, then re-run."
+    fi
+}
+
+# Clone a git repo, or update it with --upgrade when it is already there.
+clone_or_update() {
+    local url="$1" dir="$2" name
+    name="$(basename "$dir")"
+    if [ -d "$dir/.git" ]; then
+        if [ "$UPGRADE" = true ]; then
+            echo "   Updating $name..."
+            git -C "$dir" pull --ff-only --quiet || echo "⚠️  Could not update $name, continuing..."
+        else
+            echo "✅ $name installed"
+        fi
     else
-        brew bundle install --no-upgrade --file="$file" || echo "⚠️  Some items in $name failed (an app may already exist outside Homebrew), continuing..."
+        echo "   Installing $name..."
+        mkdir -p "$(dirname "$dir")"
+        git clone --depth 1 --quiet "$url" "$dir" || echo "⚠️  Could not install $name, continuing..."
     fi
 }
 
@@ -339,6 +425,64 @@ if [ "$INSTALL_SOFTWARE" = true ]; then
         fi
     fi
 
+    # -------------------------------------------------------------------------
+    # zsh theme, plugins, completions and font
+    # -------------------------------------------------------------------------
+    echo ""
+    echo "📦 Configuring zsh (theme, plugins, completions)..."
+    ZSH_CUSTOM_DIR="${ZSH_CUSTOM:-$OMZ_DIR/custom}"
+    clone_or_update https://github.com/marlonrichert/zsh-autocomplete.git "$ZSH_CUSTOM_DIR/plugins/zsh-autocomplete"
+    clone_or_update https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting"
+
+    mkdir -p "$CONFIG_DIR"
+    OMZ_SETTINGS_BEFORE="$(cat "$CONFIG_DIR/omz.zsh" 2>/dev/null || true)"
+    install_repo_file zsh/omz.zsh "$CONFIG_DIR/omz.zsh"
+    if [ "$OMZ_SETTINGS_BEFORE" != "$(cat "$CONFIG_DIR/omz.zsh")" ]; then
+        # Completion settings changed: drop zsh's cached completion list.
+        rm -f "$HOME"/.zcompdump*
+    fi
+
+    # Load our settings just before Oh My Zsh starts, so they take effect.
+    # shellcheck disable=SC2016  # written literally into .zshrc
+    OMZ_INCLUDE='[ -f "$HOME/.config/macos-bootstrap/omz.zsh" ] && source "$HOME/.config/macos-bootstrap/omz.zsh"'
+    ZSHRC="$HOME/.zshrc"
+    # shellcheck disable=SC2016  # matches the literal text: source $ZSH/oh-my-zsh.sh
+    OMZ_SOURCE_RE='^[[:space:]]*source[[:space:]]+"?\$ZSH/oh-my-zsh\.sh"?'
+    if grep -qxF "$OMZ_INCLUDE" "$ZSHRC" 2>/dev/null; then
+        echo "✅ ~/.zshrc loads the macos-bootstrap zsh settings"
+    elif grep -qE "$OMZ_SOURCE_RE" "$ZSHRC" 2>/dev/null; then
+        INC="$OMZ_INCLUDE" RE="$OMZ_SOURCE_RE" awk '
+            !done && $0 ~ ENVIRON["RE"] { print ENVIRON["INC"]; done = 1 }
+            { print }
+        ' "$ZSHRC" > "$WORK_DIR/zshrc.new" && cat "$WORK_DIR/zshrc.new" > "$ZSHRC"
+        echo "   Added the macos-bootstrap zsh settings to ~/.zshrc"
+    else
+        echo "⚠️  ~/.zshrc does not load Oh My Zsh; skipping theme and plugin settings"
+    fi
+
+    # Oh My Zsh's template sets ZSH_THEME="robbyrussell" and plugins=(git).
+    # The settings file overrides both, so mark those default lines to avoid
+    # confusion. Lines you changed yourself are left alone.
+    if grep -qxE 'ZSH_THEME="robbyrussell"|plugins=\(git\)' "$ZSHRC" 2>/dev/null; then
+        sed -e 's|^ZSH_THEME="robbyrussell"$|# ZSH_THEME is set in ~/.config/macos-bootstrap/omz.zsh|' \
+            -e 's|^plugins=(git)$|# plugins are set in ~/.config/macos-bootstrap/omz.zsh|' \
+            "$ZSHRC" > "$WORK_DIR/zshrc.defaults" && cat "$WORK_DIR/zshrc.defaults" > "$ZSHRC"
+        echo "   Pointed ~/.zshrc's default theme and plugin lines to the settings file"
+    fi
+
+    # iTerm2: a profile that uses the Powerline font, set as the default.
+    ITERM_PROFILES="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+    mkdir -p "$ITERM_PROFILES"
+    install_repo_file iterm2/macos-bootstrap.json "$ITERM_PROFILES/macos-bootstrap.json"
+    if command -v defaults &> /dev/null; then
+        if [ "$(defaults read com.googlecode.iterm2 "Default Bookmark Guid" 2>/dev/null)" = "macos-bootstrap-default" ]; then
+            echo "✅ iTerm2 uses the macos-bootstrap profile"
+        else
+            defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "macos-bootstrap-default"
+            echo "   Set iTerm2's default profile to macos-bootstrap (MesloLGS NF font)"
+        fi
+    fi
+
 fi  # End INSTALL_SOFTWARE
 
 # -----------------------------------------------------------------------------
@@ -383,15 +527,20 @@ echo ""
 if [ "$INSTALL_SOFTWARE" = true ]; then
     echo "Managed software (see brew/Brewfile*):"
     echo "  • Xcode Command Line Tools, Homebrew"
-    echo "  • zsh as the default shell, Oh My Zsh"
-    echo "  • CLI tools: git, gh, node"
-    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm"
+    echo "  • zsh as the default shell, Oh My Zsh with the agnoster theme,"
+    echo "    zsh-autocomplete and zsh-syntax-highlighting"
+    echo "  • CLI tools: git, gh, node, codex, supabase"
+    echo "  • Apps: iTerm2, Brave, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm, Obsidian, Google Drive, Claude, ChatGPT"
     echo "  • npm globals: ${NPM_GLOBALS[*]}"
     echo ""
 fi
 
+echo "Manual download (no Homebrew package):"
+echo "  • Muse (Meta AI agent): https://ai.meta.com/muse/download/"
+echo ""
 echo "Next steps:"
 echo "  1. Restart your terminal to load new commands"
 echo "  2. Run 'claude' to start using Claude Code"
-echo "  3. To upgrade everything later, re-run with --upgrade"
+echo "  3. Open iTerm2 to get the agnoster prompt with the MesloLGS NF font"
+echo "  4. To upgrade everything later, re-run with --upgrade"
 echo ""

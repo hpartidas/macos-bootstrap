@@ -2,6 +2,51 @@
 
 One command to set up a new Mac for development, and the same command to keep it up to date.
 
+`bootstrap.sh` downloads this repo and runs `macos-setup.sh`, which installs Homebrew, the command-line tools and apps listed below, Claude Code, zsh with Oh My Zsh, and a few shell shortcuts. It is safe to run again at any time: it only adds what is missing, and with `--upgrade` it also updates everything it installed.
+
+## What it installs
+
+**System and shell**
+- Xcode Command Line Tools
+- [Homebrew](https://brew.sh)
+- zsh as the default shell, with [Oh My Zsh](https://ohmyz.sh)
+- Oh My Zsh's agnoster theme, with the MesloLGS NF Powerline font set as the iTerm2 font
+- Oh My Zsh plugins: git, [zsh-autocomplete](https://github.com/marlonrichert/zsh-autocomplete) and [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting), plus the tab completions that Homebrew packages ship
+
+**Command-line tools**
+- git
+- [GitHub CLI](https://cli.github.com) (`gh`), plus a prompt to sign in
+- Node.js (with npm)
+- [Claude Code](https://claude.com/claude-code)
+- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) (`supabase`)
+- [Vercel CLI](https://vercel.com/docs/cli) (`vercel`)
+- [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`; `codex app` opens the Codex desktop app)
+
+**Apps**
+- [iTerm2](https://iterm2.com)
+- [Brave Browser](https://brave.com)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Sublime Text](https://www.sublimetext.com)
+- [Slack](https://slack.com)
+- [PyCharm](https://www.jetbrains.com/pycharm/)
+- [WebStorm](https://www.jetbrains.com/webstorm/)
+- [Obsidian](https://obsidian.md)
+- [Google Drive](https://www.google.com/drive/download/)
+- [Claude Desktop](https://claude.ai/download)
+- [ChatGPT](https://chatgpt.com/download)
+
+**Manual download** (no Homebrew package yet; the script reminds you at the end)
+- [Muse](https://ai.meta.com/muse/download/), Meta's AI agent
+
+**Shell shortcuts** (`~/.dev-services.sh`)
+- `docker_start`, `docker_stop`, `docker_status`, `dev_upgrade`, `services_help`
+
+Homebrew packages and apps are listed in [`brew/Brewfile`](brew/Brewfile); Claude Code and the Vercel CLI are global npm packages listed in `NPM_GLOBALS` at the top of [`macos-setup.sh`](macos-setup.sh). Edit either to change what gets installed.
+
+## zsh setup
+
+The theme and plugins live in [`zsh/omz.zsh`](zsh/omz.zsh), which the setup copies to `~/.config/macos-bootstrap/omz.zsh` and loads from `~/.zshrc` just before Oh My Zsh starts. Re-running the setup updates that file, so put personal changes in `~/.zshrc` after that line instead (for example, set `ZSH_THEME` again). iTerm2 gets a `macos-bootstrap` profile using the MesloLGS NF font, made the default profile.
+
 ## Quick start
 
 ```bash
@@ -14,7 +59,7 @@ This downloads the repo to a temporary folder and runs `macos-setup.sh`. On a br
 
 The setup is idempotent: run it as often as you like. Anything already installed is left alone, and only missing pieces are added. Every run fetches the latest version of this repo, so re-running is also how you pick up newly added tools.
 
-To also upgrade everything the script manages (Homebrew, the packages and apps in the Brewfile, global npm packages and Oh My Zsh):
+To also upgrade everything the script manages (Homebrew, the packages and apps in the Brewfile, global npm packages, Oh My Zsh and its plugins):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hpartidas/macos-bootstrap/main/bootstrap.sh | bash -s -- --upgrade
@@ -37,20 +82,9 @@ Apps that update themselves (browsers, JetBrains IDEs, Docker Desktop and simila
 
 Flags combine, for example `--software --upgrade`.
 
-## What gets installed
+## Using a fork
 
-| Category | What | Where it's defined |
-|----------|------|--------------------|
-| System | Xcode Command Line Tools, Homebrew | `macos-setup.sh` |
-| Shell | zsh as the default shell, [Oh My Zsh](https://ohmyz.sh) | `macos-setup.sh` |
-| CLI tools | git, gh (GitHub CLI), node (with npm) | `brew/Brewfile` |
-| Apps | iTerm2, Brave Browser, Docker Desktop, Sublime Text, Slack, PyCharm, WebStorm | `brew/Brewfile` |
-| AI assistants | Claude Code | `NPM_GLOBALS` in `macos-setup.sh` |
-| Shell commands | `~/.dev-services.sh`, sourced from `~/.zshrc` (and `~/.bashrc` if present) | `dev-services.sh` |
-
-The script also offers to sign in to the GitHub CLI (`gh auth login`) when it isn't signed in yet.
-
-To change what gets installed, edit `brew/Brewfile` (one line per package or app) or `NPM_GLOBALS`. If you use a fork, point the bootstrap at it:
+To install from your own fork, point the bootstrap at it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<you>/macos-bootstrap/main/bootstrap.sh | MACOS_BOOTSTRAP_REPO=<you>/macos-bootstrap bash
@@ -73,7 +107,10 @@ services_help    # List these commands
 ## Troubleshooting
 
 - **My old `~/.zshrc` disappeared.** Installing Oh My Zsh replaces it with its own template and keeps yours as `~/.zshrc.pre-oh-my-zsh`. Copy anything you need back in.
-- **An app fails to install because it already exists.** It was installed outside Homebrew. Either keep it (the script carries on) or delete it from Applications and re-run.
+- **"Homebrew is not writable" / "Permission denied" on a lock file.** Another account on the Mac owns Homebrew (or brew was once run with `sudo`). The script stops and prints the `sudo chown` command that hands it to you.
+- **"Insecure completion-dependent directories" warning.** Docker Desktop links its completion files from inside Docker.app, which macOS won't let you re-permission. The zsh settings set `ZSH_DISABLE_COMPFIX=true` so Oh My Zsh skips that check; open a new terminal after re-running the setup.
+- **The prompt shows boxes or question marks.** Your terminal isn't using the Powerline font. In iTerm2, pick the `macos-bootstrap` profile; elsewhere, set the font to MesloLGS NF.
+- **An app was already installed without Homebrew.** Homebrew adopts it, so later `--upgrade` runs manage it. If another account installed it, the script first makes you the owner (`sudo chown`). If adoption fails (usually an older version of the app), update the app or delete it from Applications, then re-run.
 - **`brew` not found in a new terminal.** Open a new terminal window; the script adds Homebrew to `~/.zprofile` on Apple Silicon Macs.
 - **Port already in use.** `lsof -i :5432` (or `:6379`) shows what is using it.
 
